@@ -49,7 +49,7 @@ label.l{display:block;font-size:13px;color:var(--mut);margin-top:4px}
 .av{width:38px;height:38px;border-radius:50%;background:var(--card2);display:grid;place-items:center;font-weight:700;flex:none}
 .tag{display:inline-block;font-size:11.5px;padding:1px 8px;border-radius:99px;background:var(--card2);color:var(--mut);margin-inline-start:4px}
 .tag.g{background:rgba(46,204,143,.16);color:var(--grn)}.tag.r{background:rgba(255,93,108,.16);color:var(--red)}.tag.y{background:rgba(240,185,11,.16);color:var(--pri)}.tag.b{background:rgba(90,162,255,.16);color:var(--blue)}
-.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;margin-bottom:12px;gap:2px;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;margin-bottom:12px;gap:2px;flex-wrap:wrap}.seg::-webkit-scrollbar{display:none}
 .seg button{flex:1 0 auto;background:none;border:0;color:var(--mut);border-radius:10px;padding:7px 12px;font:inherit;font-size:14px;white-space:nowrap}
 .seg button.on{background:var(--card);color:var(--tx);font-weight:700}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;z-index:20}
@@ -105,7 +105,7 @@ function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.class
 function sheet(html, mount) { const o = $('#ov'); $('#sheet').innerHTML = html; o.classList.add('on'); $('#sheet').scrollTop = 0; o.onclick = e => { if (e.target === o) closeSheet(); }; $$('[data-close]', o).forEach(b => b.onclick = closeSheet); mount && mount($('#sheet')); }
 function closeSheet() { $('#ov').classList.remove('on'); }
 const ask = (msg, ok = 'تأكيد') => new Promise(res => sheet(`<h3>${esc(msg)}</h3><div class="row"><button class="btn red grow" id="aY">${ok}</button><button class="btn alt grow" id="aN">إلغاء</button></div>`, s => { $('#aY', s).onclick = () => { closeSheet(); res(true); }; $('#aN', s).onclick = () => { closeSheet(); res(false); }; }));
-const errMsg = e => { const m = String((e && e.message) || e || ''); const M = { FORBIDDEN: 'غير مسموح لك بهذا الإجراء', BAD_STATE: 'حالة الطلب لا تسمح', 'Invalid login credentials': 'البريد أو كلمة السر غير صحيحة', 'Failed to fetch': 'لا يوجد اتصال بالخادم' }; for (const k in M) if (m.includes(k)) return M[k]; return m.slice(0, 120) || 'حدث خطأ'; };
+const errMsg = e => { const m = String((e && e.message) || e || ''); const M = { BAD_COUPON: 'الكوبون غير صالح', BAD_BRAND: 'اختر العلامة', NOT_FOUND: 'غير موجود', FORBIDDEN: 'غير مسموح لك بهذا الإجراء', BAD_STATE: 'حالة الطلب لا تسمح', 'Invalid login credentials': 'البريد أو كلمة السر غير صحيحة', 'Failed to fetch': 'لا يوجد اتصال بالخادم' }; for (const k in M) if (m.includes(k)) return M[k]; return m.slice(0, 120) || 'حدث خطأ'; };
 const run = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast('⚠️ ' + errMsg(e), 4000); return undefined; } };
 
 /* ============ طبقة البيانات: تجريبية ============ */
@@ -148,7 +148,7 @@ function demoApi() {
     orders: async (st, brand) => w(orders.filter(o => (!st || o.status === st) && (!brand || o.brand === brand)).map(o => ({ ...o, course_title: o.course_id ? cT(o.course_id) : o.product_id ? (products.find(x => x.id === o.product_id) || {}).title : 'دعم', user_name: U[o.user_id] })).reverse()),
     approveOrder: async id => { const o = orders.find(x => x.id === id); o.status = 'paid'; o.paid_at = new Date().toISOString(); return w(); },
     refundOrder: async id => { orders.find(x => x.id === id).status = 'cancelled'; return w(); },
-    verifyNow: async () => w({ ok: true }), privateStatus: async () => w({ telegram: false, trongrid: false }), setPrivate: async () => w(),
+    verifyNow: async () => w({ ok: true }), listCoupons: async () => w(window.__cps = window.__cps || []), saveCoupon: async c => { window.__cps = (window.__cps || []).filter(x => x.code !== c.code); window.__cps.unshift({ ...c, used: 0, active: true, target: c.target_id ? 'محدد' : null }); return w(); }, delCoupon: async code => { window.__cps = (window.__cps || []).filter(x => x.code !== code); return w(); }, rejectOrder: async id => { orders.find(x => x.id === id).status = 'cancelled'; return w(); }, exportBackup: async () => w({ demo: true, orders }), privateStatus: async () => w({ telegram: false, trongrid: false }), setPrivate: async () => w(),
     products: async () => w(products.map(p => ({ ...p, sales: orders.filter(o => o.product_id === p.id && o.status === 'paid').length }))),
     saveProduct: async p => { if (p.id) { Object.assign(products.find(x => x.id === p.id), p); return w(p.id); } const id = uid(); products.push({ ...p, id }); return w(id); },
     delProduct: async id => { products.splice(products.findIndex(x => x.id === id), 1); return w(); },
@@ -200,6 +200,11 @@ function sbApi() {
     approveOrder: async id => ok(await sb.rpc('approve_order', { p_order: id })),
     refundOrder: async (id, note) => ok(await sb.rpc('refund_order', { p_order: id, p_note: note || null })),
     verifyNow: async () => { try { return ok(await sb.rpc('verify_now')); } catch (e) { return null; } },
+    listCoupons: async () => ok(await sb.rpc('list_coupons')),
+    saveCoupon: async c => ok(await sb.rpc('save_coupon', { p_code: c.code, p_percent: c.percent, p_applies: c.applies, p_target: c.target_id || null, p_brand: c.brand || null, p_max: c.max_uses, p_days: c.days || null, p_active: c.active !== false })),
+    delCoupon: async code => ok(await sb.rpc('delete_coupon', { p_code: code })),
+    rejectOrder: async (id, note) => ok(await sb.rpc('reject_order', { p_order: id, p_note: note || null })),
+    exportBackup: async () => ok(await sb.rpc('export_backup')),
     privateStatus: async () => ok(await sb.rpc('private_status')),
     setPrivate: async (k, v) => ok(await sb.rpc('set_private', { p_key: k, p_value: v })),
     products: async () => { const P = ok(await sb.from('store_products').select('*').order('sort').order('created_at', { ascending: false })); const O = ok(await sb.from('orders').select('product_id').eq('kind', 'product').eq('status', 'paid')); return P.map(p => ({ ...p, sales: O.filter(o => o.product_id === p.id).length })); },
@@ -295,6 +300,7 @@ async function render() {
 async function vHome(V) {
   api.verifyNow();   // يشغّل فحص الدفعات فوراً (والجدولة تعمل كل دقيقة أيضاً)
   const s = await api.stats(), alerts = [];
+  if (ME.role === 'super') { try { const lb = +((await api.settings()).last_backup_at || 0); if (Date.now() - lb > 7 * 864e5) alerts.push(`<div class="li" data-go="set" style="cursor:pointer"><span class="av">💾</span><div class="grow"><div class="t">خذ نسخة احتياطية</div><div class="s">${lb > 1e12 ? 'مضى أكثر من أسبوع على آخر نسخة' : 'لم تأخذ نسخة بعد'}</div></div></div>`); } catch (e) { } }
   if (s.review > 0) alerts.push(`<div class="li" data-go="pay" style="cursor:pointer"><span class="av">⚠️</span><div class="grow"><div class="t">${s.review} طلب يحتاج مراجعتك</div><div class="s">دفعات متأخرة أو غير مؤكدة</div></div></div>`);
   if (s.unmatched > 0) alerts.push(`<div class="li" data-go="pay" style="cursor:pointer"><span class="av">❓</span><div class="grow"><div class="t">${s.unmatched} تحويل غير مطابق لأي طلب</div><div class="s">وصل المحفظة بمبلغ لا يخص طلباً</div></div></div>`);
   V.innerHTML = `${api.demo ? '<div class="demo">وضع تجريبي — بيانات وهمية للمعاينة</div>' : ''}
@@ -312,10 +318,10 @@ async function vHome(V) {
 /* ---------- تبويب علامة (الأمير / الأستاذ) ---------- */
 async function vBrand(V, b) {
   const sub = SUB[b];
-  V.innerHTML = `<div class="seg">${[['courses', 'الكورسات'], ['students', 'الطلاب'], ['groups', 'واتساب'], ['links', 'الروابط'], ['vouchers', 'القسائم'], ['support', 'الدعم']].map(([k, t]) => `<button data-s="${k}" class="${k === sub ? 'on' : ''}">${t}</button>`).join('')}</div><div id="sub"></div>`;
+  V.innerHTML = `<div class="seg">${[['courses', 'الكورسات'], ['students', 'الطلاب'], ['groups', 'واتساب'], ['links', 'الروابط'], ['vouchers', 'القسائم'], ['coupons', 'الكوبونات'], ['support', 'الدعم']].map(([k, t]) => `<button data-s="${k}" class="${k === sub ? 'on' : ''}">${t}</button>`).join('')}</div><div id="sub"></div>`;
   $$('[data-s]', V).forEach(x => x.onclick = () => { SUB[b] = x.dataset.s; render(); });
   const S = $('#sub', V);
-  if (sub === 'courses') await bCourses(S, b); else if (sub === 'students') await bStudents(S, b); else if (sub === 'groups') await bGroups(S, b); else if (sub === 'links') await bLinks(S, b); else if (sub === 'vouchers') await bVouchers(S, b); else await bSupport(S, b);
+  if (sub === 'courses') await bCourses(S, b); else if (sub === 'students') await bStudents(S, b); else if (sub === 'groups') await bGroups(S, b); else if (sub === 'links') await bLinks(S, b); else if (sub === 'vouchers') await bVouchers(S, b); else if (sub === 'coupons') await couponsView(S, b); else await bSupport(S, b);
 }
 async function bCourses(S, b) {
   const L = await api.courses(b);
@@ -485,13 +491,14 @@ async function vPay(V) {
   const P = $('#pl', V);
   if (PAYF === 'unm') { const T = await api.chainTxs(); P.innerHTML = '<div class="mut sm" style="margin-bottom:10px">تحويلات وصلت المحفظة ولا يطابقها أي طلب (مبلغ مختلف أو دفع بلا طلب). راجعها مع صاحبها، وإن عرفتَ طلبه افتح «تحتاج مراجعة» ووافق عليه.</div>' + (T.length ? T.map(t => `<div class="li"><span class="av">❓</span><div class="grow"><div class="t">${usd(t.amount_micro / 1e6)} USDT</div><div class="s ltr" style="direction:ltr;text-align:left">${esc(t.from_address || '')} • ${esc(String(t.txid).slice(0, 14))}…</div></div><span class="s">${fmtDT(t.block_ts)}</span></div>`).join('') : '<div class="empty">لا شيء ✓</div>'); return; }
   const O = await api.orders(F[PAYF][1]);
-  P.innerHTML = O.length ? O.map(o => { const [t, c] = OST[o.status]; return `<div class="li" data-o="${o.id}" style="cursor:pointer"><span class="av">${o.kind === 'support' ? '💝' : o.kind === 'product' ? '🛒' : BR[o.brand].icon}</span><div class="grow"><div class="t"><bdi>${usd(o.base_usdt)} USDT</bdi> • ${esc(o.course_title)}</div><div class="s">${esc(o.user_name || 'طالب')} • ${fmtDT(o.created_at)}</div></div><span class="tag ${c}">${t}</span></div>`; }).join('') : '<div class="empty">لا طلبات</div>';
+  P.innerHTML = O.length ? O.map(o => { const [t, c] = OST[o.status]; return `<div class="li" data-o="${o.id}" style="cursor:pointer"><span class="av">${o.kind === 'support' ? '💝' : o.kind === 'product' ? '🛒' : BR[o.brand].icon}</span><div class="grow"><div class="t"><bdi>${usd(o.base_usdt)} USDT</bdi> • ${o.method === 'manual' ? '🧾 يدوي • ' : ''}${esc(o.course_title)}</div><div class="s">${esc(o.user_name || 'طالب')} • ${fmtDT(o.created_at)}</div></div><span class="tag ${c}">${t}</span></div>`; }).join('') : '<div class="empty">لا طلبات</div>';
   $$('[data-o]', P).forEach(x => x.onclick = () => orderSheet(O.find(o => o.id === x.dataset.o)));
 }
 function orderSheet(o) {
   const [t] = OST[o.status], can = ['manual_review', 'pending', 'expired'].includes(o.status);
-  sheet(`<h3>${usd(o.base_usdt)} USDT — ${esc(o.course_title)}</h3><div class="mut sm" style="line-height:2">الطالب: ${esc(o.user_name || '—')}<br>العلامة: ${o.brand ? BR[o.brand].name : 'المتجر'}<br>الحالة: ${t}<br>المبلغ المطلوب تحويله بالضبط: <b class="ltr" style="direction:ltr;display:inline-block">${usd(o.unique_micro / 1e6)}</b><br>أُنشئ: ${fmtDT(o.created_at)}${o.paid_at ? '<br>وصل: ' + fmtDT(o.paid_at) : ''}${o.txid ? `<br>TxID: <span class="ltr" style="direction:ltr;display:inline-block;word-break:break-all">${esc(o.txid)}</span>` : ''}</div><div style="height:12px"></div>
-    ${can ? '<button class="btn grn block" id="ap">✅ موافقة يدوية وتفعيل الاشتراك</button><div class="xs mut" style="margin:6px 0">استعملها فقط إذا تأكدت أن المبلغ وصل محفظتك.</div>' : ''}${o.status === 'paid' ? '<button class="btn red block" id="rf" style="margin-bottom:8px">↩ استرداد / إلغاء (يسحب الوصول)</button><div class="xs mut" style="margin-bottom:6px">يلغي الاشتراك أو التنزيل فقط. إعادة المبلغ نفسه تحوّلها أنت من محفظتك.</div>' : ''}<button class="btn alt block" data-close>إغلاق</button>`, s => {
+  sheet(`<h3>${usd(o.base_usdt)} USDT — ${esc(o.course_title)}</h3><div class="mut sm" style="line-height:2">الطالب: ${esc(o.user_name || '—')}<br>العلامة: ${o.brand ? BR[o.brand].name : 'المتجر'}<br>الحالة: ${t}<br>المبلغ المطلوب تحويله بالضبط: <b class="ltr" style="direction:ltr;display:inline-block">${usd(o.unique_micro / 1e6)}</b><br>أُنشئ: ${fmtDT(o.created_at)}${o.paid_at ? '<br>وصل: ' + fmtDT(o.paid_at) : ''}${o.coupon_code ? `<br>🎟 كوبون ${esc(o.coupon_code)} (خصم ${o.discount_pct}% من ${usd(o.list_usdt)})` : ''}${o.method === 'manual' ? `<br>🧾 دفع يدوي — المرجع: <b>${esc(o.manual_ref || '—')}</b>` : ''}${o.txid ? `<br>TxID: <span class="ltr" style="direction:ltr;display:inline-block;word-break:break-all">${esc(o.txid)}</span>` : ''}</div><div style="height:12px"></div>
+    ${o.status === 'manual_review' && o.method === 'manual' ? '<button class="btn red block" id="rj" style="margin-bottom:8px">✖ رفض (لم يصل التحويل)</button>' : ''}${can ? '<button class="btn grn block" id="ap">✅ موافقة يدوية وتفعيل الاشتراك</button><div class="xs mut" style="margin:6px 0">استعملها فقط إذا تأكدت أن المبلغ وصل محفظتك.</div>' : ''}${o.status === 'paid' ? '<button class="btn red block" id="rf" style="margin-bottom:8px">↩ استرداد / إلغاء (يسحب الوصول)</button><div class="xs mut" style="margin-bottom:6px">يلغي الاشتراك أو التنزيل فقط. إعادة المبلغ نفسه تحوّلها أنت من محفظتك.</div>' : ''}<button class="btn alt block" data-close>إغلاق</button>`, s => {
+    if ($('#rj', s)) $('#rj', s).onclick = async () => { if (!(await ask('رفض هذا الطلب اليدوي؟ لن يُفعَّل.', 'رفض'))) return; await run(() => api.rejectOrder(o.id), '✓ رُفض'); render(); };
     if (o.status === 'paid') $('#rf', s).onclick = async () => { if (!(await ask('إلغاء هذا الطلب وسحب الوصول من المشتري؟', 'إلغاء'))) return; await run(() => api.refundOrder(o.id), '✓ أُلغي'); render(); };
     if (can) $('#ap', s).onclick = async () => { if (!(await ask('تأكيد أن المبلغ وصل محفظتك وتفعيل الاشتراك؟', 'موافقة'))) return; await run(() => api.approveOrder(o.id), '✓ فُعّل الاشتراك'); render(); };
   });
@@ -502,6 +509,7 @@ async function vStore(V) {
   const L = await api.products(), tot = L.reduce((a, p) => a + p.sales * p.price_usdt, 0);
   V.innerHTML = `<div class="mut sm" style="margin-bottom:10px;line-height:1.8">منتجات رقمية يشتريها الزبون ويحمّلها تلقائياً بعد وصول الدفعة، بلا تدخل منك. الملفات الخاصة لا يراها إلا من دفع.</div><button class="btn block" id="pN">＋ منتج جديد</button><div class="sec"><span>المنتجات (${L.length})</span><b><bdi>${usd(tot)} USDT</bdi></b></div>` +
     (L.length ? L.map(p => `<div class="li" data-p="${p.id}" style="cursor:pointer"><span class="av">${(PK[p.kind] || '📦').slice(0, 2)}</span><div class="grow"><div class="t">${esc(p.title)}</div><div class="s"><bdi>${usd(p.price_usdt)} USDT</bdi> • ${p.sales} مبيعة</div></div>${p.published ? '<span class="tag g">منشور</span>' : '<span class="tag">مسودة</span>'}</div>`).join('') : '<div class="empty">لا منتجات بعد</div>');
+  V.insertAdjacentHTML('beforeend', '<div id="cpv"></div>'); await couponsView($('#cpv', V), 'store');
   $('#pN', V).onclick = () => productSheet(null); $$('[data-p]', V).forEach(e => e.onclick = () => productSheet(L.find(p => p.id === e.dataset.p)));
 }
 function productSheet(p) {
@@ -535,6 +543,29 @@ async function filesSheet(p) {
   });
 }
 
+/* ---------- كوبونات الخصم ---------- */
+async function couponsView(S, scope) {
+  const all = await api.listCoupons(), L = all.filter(c => scope === 'store' ? c.applies === 'store' : c.applies === 'course' && c.brand === scope);
+  S.innerHTML = `<div class="sec"><span>🎟 كوبونات الخصم</span></div><div class="xs mut" style="line-height:1.8;margin-bottom:8px">يكتب الزبون الكود عند الشراء فيُخصم من السعر. يُحسب الاستعمال عند اكتمال الدفع فقط.</div><button class="btn block" id="kN">＋ كوبون جديد</button>` +
+    (L.length ? L.map(c => `<div class="li" data-k="${esc(c.code)}" style="cursor:pointer"><span class="av">🎟</span><div class="grow"><div class="t ltr" style="direction:ltr;text-align:right">${esc(c.code)} • ${c.percent}%</div><div class="s">${c.target ? esc(c.target) : scope === 'store' ? 'كل المنتجات' : 'كل كورسات ' + BR[scope].name} • استُعمل ${c.used}/${c.max_uses}${c.expires_at ? ' • حتى ' + fmtDT(c.expires_at) : ''}</div></div>${c.active && (!c.expires_at || new Date(c.expires_at) > Date.now()) && c.used < c.max_uses ? '<span class="tag g">فعّال</span>' : '<span class="tag">متوقف</span>'}</div>`).join('') : '<div class="empty">لا كوبونات بعد</div>');
+  $('#kN', S).onclick = () => couponSheet(scope, null); $$('[data-k]', S).forEach(e => e.onclick = () => couponSheet(scope, L.find(c => c.code === e.dataset.k)));
+}
+async function couponSheet(scope, c) {
+  const T = scope === 'store' ? (await api.products()).map(p => [p.id, p.title]) : (await api.courses(scope)).map(x => [x.id, x.title]), n = !c;
+  c = c || { code: '', percent: 20, max_uses: 50, target_id: null, active: true };
+  sheet(`<h3>${n ? 'كوبون جديد' : 'تعديل الكوبون'}</h3><label class="l">الكود (إنجليزي/أرقام، 3 إلى 24)</label><input id="kC" class="ltr" autocapitalize="characters" ${n ? '' : 'disabled'} value="${esc(c.code)}" placeholder="RAMADAN20">
+    <div class="row"><div class="grow"><label class="l">نسبة الخصم %</label><input id="kP" inputmode="numeric" class="ltr" value="${c.percent}"></div><div class="grow"><label class="l">عدد مرات الاستعمال</label><input id="kM" inputmode="numeric" class="ltr" value="${c.max_uses}"></div></div>
+    <label class="l">ينطبق على</label><select id="kT"><option value="">${scope === 'store' ? 'كل منتجات المتجر' : 'كل كورسات ' + BR[scope].name}</option>${T.map(([id, t]) => `<option value="${id}" ${c.target_id === id ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <label class="l">صالح لمدة (أيام) — فارغ = بلا نهاية</label><input id="kD" inputmode="numeric" class="ltr" placeholder="مثال: 7">
+    <label class="row" style="margin:6px 0 12px"><input type="checkbox" id="kA" style="width:auto;margin:0" ${c.active ? 'checked' : ''}> فعّال</label>
+    <button class="btn block" id="kOk">حفظ</button>${n ? '' : '<button class="btn red block" style="margin-top:8px" id="kX">حذف الكوبون</button>'}<button class="btn alt block" style="margin-top:8px" data-close>إغلاق</button>`, s => {
+    $('#kOk', s).onclick = async () => { const code = $('#kC', s).value.trim().toUpperCase(), pc = parseInt($('#kP', s).value, 10), mx = parseInt($('#kM', s).value, 10), dy = parseInt($('#kD', s).value, 10) || 0;
+      if (!/^[A-Z0-9_-]{3,24}$/.test(code)) return toast('الكود: حروف إنجليزية وأرقام فقط (3-24)'); if (!(pc >= 1 && pc <= 90)) return toast('النسبة من 1 إلى 90'); if (!(mx >= 1)) return toast('عدد الاستعمال غير صحيح');
+      const r = await run(() => api.saveCoupon({ code, percent: pc, applies: scope === 'store' ? 'store' : 'course', brand: scope === 'store' ? null : scope, target_id: $('#kT', s).value || null, max_uses: mx, days: dy, active: $('#kA', s).checked }), '✓ حُفظ'); if (r !== undefined) { closeSheet(); render(); } };
+    if (!n) $('#kX', s).onclick = async () => { if (await ask('حذف الكوبون؟', 'حذف')) { await run(() => api.delCoupon(c.code), '✓ حُذف'); closeSheet(); render(); } };
+  });
+}
+
 /* ---------- الإعدادات ---------- */
 async function vSet(V) {
   const set = ME.role === 'super' ? await api.settings() : {}, sup = ME.role === 'super', PS = sup ? await api.privateStatus() : {};
@@ -545,15 +576,19 @@ async function vSet(V) {
       <label class="l">معرّف Binance لدعم ${BR.faith.name}</label><div class="row"><input id="sF" class="ltr" value="${esc(set.binance_id_faith)}"><button class="btn s" data-k="binance_id_faith" data-i="sF">حفظ</button></div>
       <div class="xs mut">عنوان المحفظة: ${esc(set.wallet_address || CFG.WALLET)} (TRC20). لتغييره عدّل قيمة wallet_address في جدول settings داخل Supabase.</div></div>
     <div class="card"><h3>🛒 المتجر</h3><label class="l">اسم المتجر</label><div class="row"><input id="sSn" value="${esc(set.store_name)}"><button class="btn s" data-k="store_name" data-i="sSn">حفظ</button></div>
+      <label class="l">تعليمات الدفع اليدوي (شام كاش وغيرها) — اتركها فارغة لإيقافه</label><textarea id="sMp" rows="4" placeholder="مثال:&#10;شام كاش: 09xxxxxxxx باسم ...&#10;حوّل بالليرة حسب سعر الصرف اليوم، ثم أرسل رقم العملية">${esc(set.manual_pay_info)}</textarea><button class="btn s" style="margin-top:6px" data-k="manual_pay_info" data-i="sMp">حفظ</button>
       <label class="l">رابط واتساب للدعم (يظهر في المتجر)</label><div class="row"><input id="sSw" class="ltr" placeholder="https://wa.me/..." value="${esc(set.store_wa_url)}"><button class="btn s" data-k="store_wa_url" data-i="sSw">حفظ</button></div></div>
     <div class="card"><h3>🔔 إشعارات الدفع (تيليغرام)</h3><div class="xs mut" style="line-height:1.8">اختياري: يصلك إشعار فوري بكل دفعة. أنشئ بوتاً من @BotFather وانسخ توكنه هنا، ثم أرسل أي رسالة للبوت وأدخل رقم محادثتك. القيم تُحفظ للكتابة فقط ولا تظهر مرة ثانية ولا يراها أي تطبيق.</div>
       <div class="sm" style="margin-top:6px">الحالة: ${PS.telegram ? '<span class="tag g">مفعّل</span>' : '<span class="tag">غير مفعّل</span>'}</div>
       <label class="l">توكن البوت</label><div class="row"><input id="pTk" type="password" class="ltr" autocomplete="off" placeholder="${PS.telegram ? '•••••• (محفوظ)' : '123456:ABC...'}"><button class="btn s" data-pk="telegram_token" data-i="pTk">حفظ</button></div>
       <label class="l">رقم المحادثة (Chat ID)</label><div class="row"><input id="pCh" class="ltr" autocomplete="off" inputmode="numeric" placeholder="${PS.telegram ? '•••••• (محفوظ)' : '123456789'}"><button class="btn s" data-pk="telegram_chat" data-i="pCh">حفظ</button></div>
       <label class="l">مفتاح TronGrid (اختياري: يرفع حد الطلبات)</label><div class="row"><input id="pTg" type="password" class="ltr" autocomplete="off" placeholder="${PS.trongrid ? '•••••• (محفوظ)' : ''}"><button class="btn s" data-pk="trongrid_key" data-i="pTg">حفظ</button></div></div>` : ''}
+    ${sup ? `<div class="card"><h3>💾 نسخة احتياطية</h3><div class="xs mut" style="line-height:1.8">تنزّل ملفاً فيه كل بياناتك: الطلبات والكورسات والمنتجات والاشتراكات والإعدادات. لا يحوي البريد ولا كلمات السر ولا الملفات المرفوعة. احفظه خارج الهاتف (بريدك أو Drive) مرة كل أسبوع.</div><div class="sm" style="margin:6px 0">آخر نسخة: ${+set.last_backup_at > 1e12 ? fmtDT(+set.last_backup_at) : 'لم تُؤخذ بعد'}</div><button class="btn block" id="bk">⬇ تنزيل نسخة الآن</button></div>` : ''}
     <div class="card"><h3>📲 تثبيت التطبيق</h3><div class="sm mut" style="line-height:1.9">${standalone ? '✅ التطبيق مثبّت على شاشتك.' : ios ? 'على iPhone: افتح الرابط في <b>Safari</b> ← زر المشاركة ⬆️ ← <b>إضافة إلى الشاشة الرئيسية</b>.' : 'على أندرويد: قائمة المتصفح ← <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b>.'}</div></div>
     ${api.demo ? '<div class="demo">الوضع التجريبي: عبّئ config.js لتشغيله على بياناتك.</div>' : ''}`;
   $('#lo', V).onclick = async () => { await api.logout(); ME = null; loginView(); };
+  if ($('#bk', V)) $('#bk', V).onclick = async () => { const b = $('#bk', V); b.disabled = true; b.textContent = '⏳ جارٍ التجهيز…'; const d = await run(() => api.exportBackup()); b.disabled = false; b.textContent = '⬇ تنزيل نسخة الآن'; if (!d) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d)], { type: 'application/json' })); a.download = 'backup-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('✓ نُزّلت النسخة — احفظها خارج الهاتف', 4000); render(); };
   $$('[data-pk]', V).forEach(b => b.onclick = async () => { const v = $('#' + b.dataset.i, V).value.trim(); if (!v) return toast('اكتب القيمة'); await run(() => api.setPrivate(b.dataset.pk, v), '✓ حُفظ'); render(); });
   $$('[data-k]', V).forEach(b => b.onclick = async () => { const v = $('#' + b.dataset.i, V).value.trim(); if (b.dataset.k === 'order_ttl_min' && !(+v >= 10 && +v <= 1440)) return toast('من 10 إلى 1440 دقيقة'); await run(() => api.setSetting(b.dataset.k, v), '✓ حُفظ'); });
 }

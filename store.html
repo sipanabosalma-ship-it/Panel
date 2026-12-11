@@ -118,7 +118,7 @@ function toast(m, ms = 2600) { const t = $('#toast'); t.textContent = m; t.class
 let SHEET_CLOSE = null;
 function sheet(html, mount, onClose) { const o = $('#ov'); if (SHEET_CLOSE) { const f = SHEET_CLOSE; SHEET_CLOSE = null; f(); } SHEET_CLOSE = onClose || null; $('#sheet').innerHTML = html; o.classList.add('on'); $('#sheet').scrollTop = 0; o.onclick = e => { if (e.target === o) closeSheet(); }; $$('[data-close]', o).forEach(b => b.onclick = closeSheet); mount && mount($('#sheet')); }
 function closeSheet() { $('#ov').classList.remove('on'); if (SHEET_CLOSE) { const f = SHEET_CLOSE; SHEET_CLOSE = null; f(); } }
-const errMsg = e => { const m = String((e && e.message) || e || ''); const M = { NO_SESSION: 'سجّل الدخول أولاً', BANNED: 'هذا الحساب موقوف', NOT_FOUND: 'المنتج غير متاح', OWNED: 'اشتريت هذا المنتج من قبل — تجده في «مشترياتي»', BUSY_TRY_AGAIN: 'ازدحام، حاول بعد لحظات', 'Invalid login credentials': 'البريد أو كلمة السر غير صحيحة', 'User already registered': 'هذا البريد مسجّل مسبقاً، سجّل الدخول', 'Failed to fetch': 'لا يوجد اتصال بالخادم', 'Password should be at least': 'كلمة السر 8 أحرف على الأقل', 'Email not confirmed': 'أكّد بريدك من الرسالة المرسلة إليك' }; for (const k in M) if (m.includes(k)) return M[k]; return m.slice(0, 120) || 'حدث خطأ'; };
+const errMsg = e => { const m = String((e && e.message) || e || ''); const M = { BAD_COUPON: 'الكوبون غير صالح أو منتهٍ أو استُنفد', MANUAL_OFF: 'الدفع اليدوي غير مفعّل', NEED_REF: 'اكتب رقم العملية أو اسم المرسل', BAD_STATE: 'تعذّر تنفيذ العملية على هذا الطلب', NO_SESSION: 'سجّل الدخول أولاً', BANNED: 'هذا الحساب موقوف', NOT_FOUND: 'المنتج غير متاح', OWNED: 'اشتريت هذا المنتج من قبل — تجده في «مشترياتي»', BUSY_TRY_AGAIN: 'ازدحام، حاول بعد لحظات', 'Invalid login credentials': 'البريد أو كلمة السر غير صحيحة', 'User already registered': 'هذا البريد مسجّل مسبقاً، سجّل الدخول', 'Failed to fetch': 'لا يوجد اتصال بالخادم', 'Password should be at least': 'كلمة السر 8 أحرف على الأقل', 'Email not confirmed': 'أكّد بريدك من الرسالة المرسلة إليك' }; for (const k in M) if (m.includes(k)) return M[k]; return m.slice(0, 120) || 'حدث خطأ'; };
 const run = async (fn, ok) => { try { const r = await fn(); if (ok) toast(ok); return r; } catch (e) { toast('⚠️ ' + errMsg(e), 4000); return undefined; } };
 
 /* ============ بيانات تجريبية ============ */
@@ -131,11 +131,11 @@ function demoApi() {
   const w = x => new Promise(r => setTimeout(() => r(x === undefined ? null : x), 80));
   return {
     demo: true, session: async () => w(me), login: async () => w(me = { name: 'مشتري تجريبي' }), signup: async () => w(me = { name: 'مشتري تجريبي' }), logout: async () => { me = null; return w(); },
-    info: async () => w({ name: CFG.STORE_NAME, wa: 'https://wa.me/message/DEMO' }),
+    info: async () => w({ name: CFG.STORE_NAME, wa: 'https://wa.me/message/DEMO', manual: 'شام كاش: 0999 000 000 (باسم: متجر تجريبي)\nحوّل بالليرة حسب سعر الصرف اليوم' }),
     catalog: async () => w(P.map(p => ({ ...p, owned: owned.has(p.id) }))),
-    createOrder: async pid => { paidAt = 0; return w({ order_id: 'o-' + pid, product_id: pid, amount: P.find(p => p.id === pid).price + 0.037, expires_at: new Date(now + 45 * 6e4).toISOString(), address: 'TPWEKFQo6EZP36fy9pWuya8RG43v8cwyHK', network: 'TRC20' }); },
+    createOrder: async (pid, code) => { paidAt = 0; return w({ order_id: 'o-' + pid, product_id: pid, base: P.find(p => p.id === pid).price * (code ? 0.5 : 1), list: P.find(p => p.id === pid).price, discount_pct: code ? 50 : null, amount: P.find(p => p.id === pid).price * (code ? 0.5 : 1) + 0.037, expires_at: new Date(now + 45 * 6e4).toISOString(), address: 'TPWEKFQo6EZP36fy9pWuya8RG43v8cwyHK', network: 'TRC20' }); },
     orderStatus: async id => { if (!paidAt) paidAt = Date.now(); if (Date.now() - paidAt > 2500) { owned.add(id.slice(2)); return w('paid'); } return w('pending'); },
-    verifyNow: async () => w(),
+    verifyNow: async () => w(), checkCoupon: async (code, pid) => w(code.toUpperCase() === 'HALF' ? { ok: true, percent: 50, final: P.find(p => p.id === pid).price / 2 } : { ok: false }), submitManual: async () => w({ ok: true }),
     downloads: async () => w(P.filter(p => owned.has(p.id)).map(p => ({ product_id: p.id, title: p.title, kind: p.kind, paid_at: new Date().toISOString(), files: [{ id: 'f1', name: 'setup.zip', path: 'x/setup.zip', url: null, size: 5242880 }, { id: 'f2', name: 'دليل الاستخدام.pdf', path: null, url: 'https://example.com/guide.pdf', size: null }] }))),
     fileUrl: async () => w('https://example.com/file.zip'),
     exportData: async () => w({ account: { name: 'مشتري تجريبي' }, orders: [] }), deleteAccount: async () => { me = null; return w(); }
@@ -154,7 +154,9 @@ function sbApi() {
     logout: () => sb.auth.signOut(),
     info: async () => ok(await sb.rpc('store_info')),
     catalog: async () => ok(await sb.rpc('store_catalog')),
-    createOrder: async pid => ok(await sb.rpc('create_product_order', { p_product: pid })),
+    createOrder: async (pid, code) => ok(await sb.rpc('buy_product', { p_product: pid, p_coupon: code || null })),
+    checkCoupon: async (code, pid) => ok(await sb.rpc('check_coupon', { p_code: code, p_product: pid })),
+    submitManual: async (id, ref) => ok(await sb.rpc('submit_manual', { p_order: id, p_ref: ref })),
     async orderStatus(id) { return ok(await sb.from('orders').select('status').eq('id', id).single()).status; },
     async verifyNow() { try { await sb.rpc('verify_now'); } catch (e) { /* الجدولة تكفي */ } },
     downloads: async () => ok(await sb.rpc('my_downloads')),
@@ -234,21 +236,38 @@ function productSheet(p) {
 }
 async function buy(p) {
   if (!ME) return authSheet(() => buy(p));
-  const o = await run(() => api.createOrder(p.id)); if (o) paySheet(o, `شراء: ${p.title}`);
+  checkout(p);
+}
+async function checkout(p) {
+  let cp = null;
+  sheet(`<h3>🛒 ${esc(p.title)}</h3><div class="amt" id="pr">${usd(p.price)} USDT</div>
+      <label class="l">كوبون خصم (اختياري)</label><div class="row"><input id="cpn" class="ltr" autocapitalize="characters" autocomplete="off" placeholder="CODE"><button class="btn alt s" id="cpOk">تطبيق</button></div><div class="xs" id="cpMsg" style="min-height:18px;margin-bottom:6px"></div>
+    <button class="btn block" id="go">المتابعة للدفع</button><button class="btn alt block" style="margin-top:8px" data-close>إلغاء</button>`, s => {
+    $('#cpOk', s).onclick = async () => { const code = $('#cpn', s).value.trim().toUpperCase(); cp = null; $('#pr', s).textContent = usd(p.price) + ' USDT';
+      if (!code) { $('#cpMsg', s).textContent = ''; return; }
+      const r = await run(() => api.checkCoupon(code, p.id, null)); if (!r) return;
+      if (r.ok) { cp = code; $('#cpMsg', s).innerHTML = `<span style="color:var(--grn)">✓ خصم ${r.percent}% — السعر بعد الخصم ${usd(r.final)} USDT</span>`; $('#pr', s).innerHTML = `<s class="mut" style="font-size:16px">${usd(p.price)}</s> ${usd(r.final)} USDT`; }
+      else $('#cpMsg', s).innerHTML = '<span style="color:var(--red)">✗ الكوبون غير صالح</span>'; };
+    $('#go', s).onclick = async () => { const code = $('#cpn', s).value.trim().toUpperCase(); if (code && cp !== code) return toast('اضغط «تطبيق» لتتحقق من الكوبون أو امسحه'); const b = $('#go', s); b.disabled = true;
+      const o = await run(() => api.createOrder(p.id, cp)); b.disabled = false; if (o) { o.manual = INFO.manual; paySheet(o, `شراء: ${p.title}`); } };
+  });
 }
 function paySheet(o, title) {
   let alive = true, t1 = null, t2 = null; const exp = new Date(o.expires_at).getTime();
   const stop = () => { alive = false; clearInterval(t1); clearInterval(t2); };
-  sheet(`<h3>💳 ${esc(title)}</h3><div class="sm mut" style="text-align:center">حوّل هذا المبلغ <b>بالضبط</b> (بالكسور)</div><div class="amt">${usd(o.amount)} USDT</div><div style="text-align:center"><button class="btn alt s" id="cpA">📋 نسخ المبلغ</button></div>
+  sheet(`<h3>💳 ${esc(title)}</h3><div class="sm mut" style="text-align:center">حوّل هذا المبلغ <b>بالضبط</b> (بالكسور)</div><div class="amt">${usd(o.amount)} USDT</div>${o.discount_pct ? `<div class="xs" style="text-align:center;color:var(--grn)">🎟 خصم ${o.discount_pct}% (بدل ${usd(o.list)} USDT)</div>` : ''}<div style="text-align:center"><button class="btn alt s" id="cpA">📋 نسخ المبلغ</button></div>
     <label class="l">إلى العنوان (شبكة ${esc(o.network || 'TRC20')})</label><div class="code" style="font-size:13px;letter-spacing:0;word-break:break-all">${esc(o.address)}</div><button class="btn alt block" id="cpB">📋 نسخ العنوان</button>
     <div class="warn">⚠️ شبكة <b>TRC20</b> فقط (USDT). أي شبكة أخرى أو مبلغ مختلف يضيع أو يتأخر. المبلغ يحمل كسراً مميزاً يربط دفعتك بطلبك.</div>
     <div class="sm mut" id="st" style="text-align:center">⏳ بانتظار وصول الدفعة… <b id="cd"></b></div>
-    <button class="btn block" style="margin-top:10px" id="chk">✅ دفعت — تحقق الآن</button><button class="btn alt block" style="margin-top:8px" data-close>إغلاق (يبقى الطلب صالحاً حتى ينتهي)</button>`, s => {
+    ${o.manual ? `<button class="btn alt block" id="mn" style="margin-top:8px">💳 طريقة دفع أخرى (شام كاش وغيرها)</button><div id="mp" style="display:none"><div class="sm mut" style="margin-top:8px">ادفع حسب التعليمات ثم اكتب رقم العملية أو اسم المرسل:</div><div class="code" style="font-size:14px;letter-spacing:0;white-space:pre-wrap;text-align:right">${esc(o.manual)}</div><div class="xs mut" style="margin:6px 0">المبلغ بالدولار: <b><bdi>${usd(o.base || o.amount)}</bdi></b></div><input id="mRef" placeholder="رقم العملية / اسم المرسل" autocomplete="off"><button class="btn block" style="margin-top:8px" id="mGo">إرسال للتأكيد</button></div>` : ''}<button class="btn block" style="margin-top:10px" id="chk">✅ دفعت — تحقق الآن</button><button class="btn alt block" style="margin-top:8px" data-close>إغلاق (يبقى الطلب صالحاً حتى ينتهي)</button>`, s => {
     $('#cpA', s).onclick = () => copy(String(o.amount)); $('#cpB', s).onclick = () => copy(o.address);
+    if ($('#mn', s)) { $('#mn', s).onclick = () => { $('#mp', s).style.display = 'block'; $('#mn', s).style.display = 'none'; };
+      $('#mGo', s).onclick = async () => { const ref = $('#mRef', s).value.trim(); if (!ref) return toast('اكتب رقم العملية أو اسم المرسل'); const b = $('#mGo', s); b.disabled = true; const r = await run(() => api.submitManual(o.order_id, ref)); b.disabled = false;
+        if (r) $('#mp', s).innerHTML = '<div class="warn" style="border-color:var(--grn)">🕓 وصل طلبك. سيتحقق المشرف من التحويل ويُفعّل طلبك بعد التأكيد، وقد يستغرق ذلك بعض الوقت. يمكنك إغلاق هذه النافذة.</div>'; }; }
     const tick = () => { const left = Math.max(0, exp - Date.now()), m = Math.floor(left / 6e4), sec = Math.floor(left / 1e3) % 60; $('#cd', s).textContent = left ? `(${m}:${String(sec).padStart(2, '0')})` : '(انتهت المهلة)'; };
     const check = async () => { if (!alive) return; let st; try { st = await api.orderStatus(o.order_id); } catch (e) { return; } if (!alive) return;
       if (st === 'paid') { stop(); $('#st', s).innerHTML = '🎉 <b style="color:var(--grn)">وصلت الدفعة — مشترياتك جاهزة للتنزيل</b>'; try { navigator.vibrate && navigator.vibrate(30); } catch (e) { } setTimeout(() => { closeSheet(); TAB = 'mine'; shell(); }, 1400); }
-      else if (st === 'manual_review') { $('#st', s).textContent = '⚠️ وصلت الدفعة متأخرة وتحتاج مراجعة. تواصل معنا عبر واتساب.'; }
+      else if (st === 'manual_review') { $('#st', s).textContent = '🕓 طلبك قيد المراجعة من المشرف وسيُفعَّل فور التأكيد. للاستعجال تواصل معنا عبر واتساب.'; }
       else if (st === 'expired' || st === 'cancelled') { $('#st', s).textContent = 'انتهى هذا الطلب. إن حوّلتَ المبلغ فتواصل معنا عبر واتساب.'; } };
     tick(); t1 = setInterval(tick, 1000); t2 = setInterval(async () => { await api.verifyNow(); check(); }, 8000);
     $('#chk', s).onclick = async () => { const b = $('#chk', s); b.disabled = true; b.textContent = '⏳ جارٍ التحقق…'; await api.verifyNow(); await check(); b.disabled = false; b.textContent = '✅ دفعت — تحقق الآن'; if (alive) toast('لم تصل الدفعة بعد. قد تحتاج دقيقة بعد التحويل.', 3500); };
