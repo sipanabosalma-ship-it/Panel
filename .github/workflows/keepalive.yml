@@ -1,0 +1,15 @@
+name: keepalive
+# يطلب من Supabase طلباً بسيطاً كل يوم حتى لا يتوقف المشروع المجاني لقلة الاستخدام
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -fsS -X POST 'https://eiyyizzreqeinermqsdt.supabase.co/rest/v1/rpc/store_info' \
+            -H 'apikey: sb_publishable_hq7MTCtdBDiL4uOVAedMAw_n1018Z-K' \
+            -H 'Content-Type: application/json' -d '{}'
